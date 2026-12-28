@@ -49,7 +49,7 @@ from ..schemas import (
 
 
 def _require_profile(db: Session, clerk_id: str) -> Profile:
-    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id))
+    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id, Profile.deleted.is_(False)))
     if p is None:
         raise HTTPException(404, "Candidate profile not found.")
     return p
@@ -521,6 +521,9 @@ def consume_linked_response(db: Session, *, classification_id: UUID) -> str:
     cls_row = db.get(ResponseClassification, classification_id)
     if cls_row is None:
         return "missing_classification"
+    profile = db.get(Profile, cls_row.profile_id)
+    if profile is None or profile.deleted:
+        return "inactive_profile"
     link = db.scalar(
         select(ResponseApplicationLink).where(
             ResponseApplicationLink.classification_id == cls_row.id,

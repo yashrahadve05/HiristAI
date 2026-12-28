@@ -29,7 +29,7 @@ MAX_ALERTS_PER_CANDIDATE = 25
 
 
 def _require_profile(db: Session, clerk_id: str) -> Profile:
-    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id))
+    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id, Profile.deleted.is_(False)))
     if p is None:
         raise HTTPException(404, "Candidate profile not found.")
     return p
@@ -300,8 +300,9 @@ def evaluate_jobs_for_alerts(
 
     rules = list(
         db.scalars(
-            select(JobAlertRule).where(
+            select(JobAlertRule).join(Profile, Profile.id == JobAlertRule.profile_id).where(
                 JobAlertRule.is_active.is_(True),
+                Profile.deleted.is_(False),
                 JobAlertRule.frequency != "paused",
             )
         )

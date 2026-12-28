@@ -20,6 +20,7 @@ from hiristai_database.matching_models import (
     RecommendationFeedback,
 )
 from hiristai_database.models import Profile
+from hiristai_database.repositories import lock_profile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from src.modules.jobs.normalizer import (
@@ -57,9 +58,7 @@ from src.modules.matching.schemas import (
 def _require_active_profile(db: Session, clerk_id: str) -> Profile:
     profile = repo.get_profile_by_clerk_id(db, clerk_id)
     if profile is None:
-        profile = Profile(clerk_id=clerk_id)
-        db.add(profile)
-        db.flush()
+        profile = lock_profile(db, clerk_id)
     if profile.deleted:
         raise HTTPException(403, "This account has been deleted.")
     return profile

@@ -61,7 +61,7 @@ _PROVIDER_ALIAS = {
 
 
 def _require_profile(db: Session, clerk_id: str) -> Profile:
-    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id))
+    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id, Profile.deleted.is_(False)))
     if p is None:
         raise HTTPException(404, "Candidate profile not found.")
     return p
@@ -245,6 +245,9 @@ def complete_oauth_callback(
     if exp < datetime.now(UTC):
         raise HTTPException(400, "OAuth state token expired.")
 
+    profile = db.get(Profile, st.profile_id)
+    if profile is None or profile.deleted:
+        raise HTTPException(403, "This account is unavailable.")
     st.consumed_at = datetime.now(UTC)
     adapter = adapter_override or _get_adapter(provider)
     try:

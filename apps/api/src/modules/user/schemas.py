@@ -2,22 +2,33 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+ClerkTimestamp = Annotated[int, Field(ge=0, le=9_223_372_036_854_775_807)]
+
+
+class ClerkEmailVerification(BaseModel):
+    status: str
+
 
 class ClerkEmail(BaseModel):
     id: str
     email_address: str
+    verification: ClerkEmailVerification | None = None
 
 
 class ClerkUserData(BaseModel):
     id: Annotated[str, Field(pattern=r"^user_.+")]
-    updated_at: Annotated[int, Field(ge=0)] | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    created_at: ClerkTimestamp | None = None
+    updated_at: ClerkTimestamp | None = None
+    deleted: bool | None = None
     primary_email_address_id: str | None = None
     email_addresses: list[ClerkEmail] = Field(default_factory=list)
 
 
 class ClerkUserEvent(BaseModel):
     type: Literal["user.created", "user.updated", "user.deleted"]
-    timestamp: Annotated[int, Field(ge=0)]
+    timestamp: ClerkTimestamp
     data: ClerkUserData
 
 

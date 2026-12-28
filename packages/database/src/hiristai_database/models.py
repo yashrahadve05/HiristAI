@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -27,9 +28,62 @@ class Profile(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     email: Mapped[str | None]
+    first_name: Mapped[str | None]
+    last_name: Mapped[str | None]
+    email_verified: Mapped[bool | None] = mapped_column(Boolean)
+    # Clerk timestamps retain the provider's millisecond precision.
+    clerk_created_at: Mapped[int | None] = mapped_column(BigInteger)
+    clerk_updated_at: Mapped[int | None] = mapped_column(BigInteger)
+    clerk_event_timestamp: Mapped[int | None] = mapped_column(BigInteger)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     event_time: Mapped[int] = mapped_column(BigInteger, default=0)
     event_id: Mapped[str] = mapped_column(default="")
     deleted: Mapped[bool] = mapped_column(default=False)
+
+
+class ClerkWebhookOutcome(StrEnum):
+    APPLIED = "applied"
+    IGNORED_STALE = "ignored_stale"
+    IGNORED_DELETED = "ignored_deleted"
+    IGNORED_UNCHANGED = "ignored_unchanged"
+    NEEDS_RECONCILIATION = "needs_reconciliation"
+
+
+class ClerkWebhookReceipt(Base):
+    __tablename__ = "clerk_webhook_receipts"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('user.created', 'user.updated', 'user.deleted')",
+            name="ck_clerk_receipt_event_type",
+        ),
+        CheckConstraint(
+            "outcome IN ('applied', 'ignored_stale', 'ignored_deleted', "
+            "'ignored_unchanged', 'needs_reconciliation')",
+            name="ck_clerk_receipt_outcome",
+        ),
+        CheckConstraint("event_timestamp >= 0", name="ck_clerk_receipt_timestamp"),
+        CheckConstraint(
+            "object_updated_at IS NULL OR object_updated_at >= 0",
+            name="ck_clerk_receipt_object_timestamp",
+        ),
+        CheckConstraint(
+            "identity_hash IS NULL OR length(identity_hash) = 64",
+            name="ck_clerk_receipt_identity_hash",
+        ),
+    )
+
+    delivery_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(32))
+    # Receipts survive independently of profile creation and retention.
+    clerk_id: Mapped[str] = mapped_column(String(255), index=True)
+    event_timestamp: Mapped[int] = mapped_column(BigInteger)
+    object_updated_at: Mapped[int | None] = mapped_column(BigInteger)
+    outcome: Mapped[str] = mapped_column(String(24))
+    identity_hash: Mapped[str | None] = mapped_column(String(64))
+    diagnostic_code: Mapped[str | None] = mapped_column(String(64))
+    processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class Upload(Base):

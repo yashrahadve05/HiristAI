@@ -33,6 +33,9 @@ def generate_and_deliver_digest(
 ) -> DigestRun | None:
     if frequency not in ("daily", "weekly"):
         return None
+    prof = db.get(Profile, profile_id)
+    if prof is None or prof.deleted:
+        return None
 
     end_dt = (window_end or datetime.now(UTC)).replace(minute=0, second=0, microsecond=0)
     existing = db.scalar(
@@ -118,7 +121,6 @@ def generate_and_deliver_digest(
     db.flush()
 
     pref = db.get(NotificationPreference, profile_id)
-    prof = db.get(Profile, profile_id)
     if total_items > 0 and prof and prof.email and (pref is None or pref.email_enabled):
         email_adapter = adapter or get_email_adapter()
         html_body, text_body = render_digest_email(frequency=frequency, summary=summary)

@@ -30,6 +30,7 @@ def refresh_active_analytics(batch_limit: int = 50) -> dict:
             clerk_ids = list(
                 db.scalars(
                     select(Profile.clerk_id)
+                    .where(Profile.deleted.is_(False))
                     .order_by(desc(Profile.updated_at))
                     .limit(max(1, min(batch_limit, 200)))
                 ).all()

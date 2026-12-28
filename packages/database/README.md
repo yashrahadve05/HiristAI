@@ -22,6 +22,7 @@ GRANT SELECT, INSERT, UPDATE ON public.candidate_profiles TO hiristai_runtime;
 GRANT SELECT, INSERT, DELETE ON public.candidate_uploads TO hiristai_runtime;
 GRANT UPDATE (write_token, write_expires_at) ON public.candidate_uploads TO hiristai_runtime;
 GRANT SELECT, INSERT ON public.resume_parses TO hiristai_runtime;
+GRANT SELECT, INSERT ON public.clerk_webhook_receipts TO hiristai_runtime;
 GRANT SELECT ON public.alembic_version TO hiristai_runtime;
 
 GRANT USAGE ON SCHEMA public TO hiristai_worker;
@@ -34,6 +35,16 @@ The worker's column grant allows it to lock the profile before claiming or
 saving a parse. The worker updates only `resume_parses`.
 
 Core exposes liveness at `/health` and checks the installed migration revision at `/ready`. Each process uses a three-connection application pool and at most one separate readiness connection.
+
+## Clerk identity schema
+
+Migration `0022_clerk_identity_contracts` adds nullable first/last names, primary-email verification, Clerk creation/update/event timestamps and last synchronization time to `candidate_profiles`. Existing rows keep their internal IDs, email, preferences, completion status and résumé relationships. Unknown verification remains `NULL`, including after migration. Clerk timestamps use Unix milliseconds; `last_synced_at` uses a timezone-aware PostgreSQL timestamp. The legacy `event_time` and `event_id` fields remain compatible with the existing webhook handler.
+
+`clerk_webhook_receipts` reserves a unique delivery ID for each processed Clerk lifecycle event. It stores the Clerk user ID, event type, provider timestamps, processing outcome, optional identity hash, bounded diagnostic code and processing timestamp. It contains no raw webhook payload or credentials. Receipts have no profile foreign key so deduplication history can survive independently of profile provisioning.
+
+The user module's transactional synchronization service now populates these identity fields and delivery receipts. It commits both together and uses the two provider clocks for ordering; conflicting equal versions are flagged for the later reconciliation workflow. The receipt table needs only `SELECT` and `INSERT` for normal runtime processing. Apply this migration before running the updated Core; `/ready` rejects an outdated schema. See the [user module guide](../../apps/api/src/modules/user/README.md#transactional-clerk-synchronization) for processing contracts and independent backend tests. Clerk deletion disables the profile while retaining its data and active résumé reference.
+
+An application rollback should retain the additive schema. Schema downgrade to `0021_remote_feed_india` refuses to run if any new identity field is populated or any receipt exists. Export and retain synchronization history before any separately approved data-removal procedure. Empty-schema downgrade and upgrade are tested against disposable PostgreSQL, without applying changes to the configured application database.
 
 ## Maintenance
 

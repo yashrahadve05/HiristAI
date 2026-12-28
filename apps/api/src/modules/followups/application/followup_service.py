@@ -27,7 +27,7 @@ from ..schemas import (
 
 
 def _require_profile(db: Session, clerk_id: str) -> Profile:
-    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id))
+    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id, Profile.deleted.is_(False)))
     if p is None:
         raise HTTPException(404, "Candidate profile not found.")
     return p

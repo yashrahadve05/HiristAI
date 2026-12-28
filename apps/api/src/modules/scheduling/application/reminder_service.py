@@ -18,7 +18,7 @@ from ..schemas import ReminderCreateRequest, ReminderPatchRequest, ReminderView
 
 
 def _require_profile(db: Session, clerk_id: str) -> Profile:
-    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id))
+    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id, Profile.deleted.is_(False)))
     if p is None:
         raise HTTPException(404, "Candidate profile not found.")
     return p
@@ -223,7 +223,8 @@ def claim_and_dispatch_due_schedules(db: Session, *, batch_size: int = 50) -> di
         sched.claim_expires_at = now + timedelta(minutes=5)
         db.flush()
 
-        if not _entity_still_active(db, sched):
+        profile = db.get(Profile, sched.profile_id)
+        if profile is None or profile.deleted or not _entity_still_active(db, sched):
             sched.status = "CANCELLED"
             cancelled += 1
             continue

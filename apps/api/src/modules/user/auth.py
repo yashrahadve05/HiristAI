@@ -4,6 +4,8 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from hiristai_database.models import Profile
+from sqlalchemy import select
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -42,7 +44,7 @@ def claims(
     )
 
 
-def current_user(token: Annotated[dict, Depends(claims)]) -> Identity:
+def current_user(request: Request, token: Annotated[dict, Depends(claims)]) -> Identity:
     sid = token.get("sid")
     if (
         token.get("scope") != ["user:request"]
@@ -51,6 +53,12 @@ def current_user(token: Annotated[dict, Depends(claims)]) -> Identity:
         or not token["sub"].startswith("user_")
     ):
         raise HTTPException(403, "A candidate session is required.")
+    with request.app.state.sessions() as db:
+        disabled = db.scalar(
+            select(Profile.deleted).where(Profile.clerk_id == token["sub"])
+        )
+    if disabled:
+        raise HTTPException(403, "This account has been deleted.")
     return Identity(token["sub"], sid)
 
 

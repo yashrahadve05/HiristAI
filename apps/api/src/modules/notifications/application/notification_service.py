@@ -36,7 +36,7 @@ from ..schemas import (
 
 
 def _require_profile(db: Session, clerk_id: str) -> Profile:
-    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id))
+    p = db.scalar(select(Profile).where(Profile.clerk_id == clerk_id, Profile.deleted.is_(False)))
     if p is None:
         raise HTTPException(404, "Candidate profile not found.")
     return p
@@ -158,6 +158,9 @@ def create_notification(
     email_adapter: EmailDeliveryAdapter | None = None,
 ) -> Notification | None:
     """Create a persistent notification idempotently, respecting preferences & quiet hours."""
+    profile = db.get(Profile, profile_id)
+    if profile is None or profile.deleted:
+        return None
     existing = db.scalar(
         select(Notification).where(
             Notification.profile_id == profile_id,
@@ -252,7 +255,7 @@ def create_notification(
                 )
             else:
                 prof = db.get(Profile, profile_id)
-                if prof and prof.email:
+                if prof and not prof.deleted and prof.email:
                     adapter = email_adapter or get_email_adapter()
                     html_body, text_body = render_notification_email(
                         title=notif.title, message=notif.message, action_url=notif.action_url
@@ -437,7 +440,7 @@ def process_pending_email_deliveries(
             continue
         notif = db.get(Notification, d.notification_id) if d.notification_id else None
         prof = db.get(Profile, d.profile_id)
-        if notif is None or prof is None or not prof.email:
+        if notif is None or prof is None or prof.deleted or not prof.email:
             d.status = "SUPPRESSED"
             continue
         d.attempts += 1

@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from .auth import User, claims
 from .resumes import LIMIT, resume_storage, validate_resume
 from .schemas import ClerkUserEvent, Preferences
+from .service import WebhookDeliveryConflict, synchronize_clerk_user
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -213,31 +214,14 @@ def receive_event(
         token["sub"] != "service:hiristai-api-gateway"
         or token.get("scope") != ["webhooks:clerk:deliver"]
         or not delivery
+        or len(delivery) > 255
         or token.get("event_id") != delivery
     ):
         raise HTTPException(403, "A verified webhook delivery is required.")
-    # The gateway forwards only these three verified Clerk user event types.
-    data = event.data
-    changed_at = data.updated_at if data.updated_at is not None else event.timestamp
-    # Clerk updates can share a millisecond with creation. Prefer an update on a tie.
-    event_order = ("1:" if event.type == "user.updated" else "0:") + delivery
-    with request.app.state.sessions.begin() as db:
-        profile = lock_profile(db, data.id)
-        if not profile.deleted:
-            if event.type == "user.deleted":
-                profile.deleted = True
-                profile.email = None
-                profile.preferences = None
-                profile.completed_at = None
-                profile.resume_id = None
-            elif (changed_at, event_order) > (profile.event_time, profile.event_id):
-                profile.email = next(
-                    (
-                        email.email_address
-                        for email in data.email_addresses
-                        if email.id == data.primary_email_address_id
-                    ),
-                    None,
-                )
-                profile.event_time, profile.event_id = changed_at, event_order
+    try:
+        synchronize_clerk_user(request.app.state.sessions, event, delivery)
+    except WebhookDeliveryConflict:
+        raise HTTPException(
+            409, "The webhook delivery conflicts with a recorded event."
+        ) from None
     return {"received": True}

@@ -44,7 +44,7 @@ def create_event(request: Request, payload: CareerEventCreateRequest, user: User
 @router.get("/connections")
 def list_calendar_connections(request: Request, user: User) -> list[dict]:
     with request.app.state.sessions.begin() as db:
-        prof = db.scalar(select(Profile).where(Profile.clerk_id == user.user_id))
+        prof = db.scalar(select(Profile).where(Profile.clerk_id == user.user_id, Profile.deleted.is_(False)))
         if prof is None:
             return []
         conns = list(

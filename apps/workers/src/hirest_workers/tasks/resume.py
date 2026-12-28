@@ -126,7 +126,8 @@ def parse_resume_artifact(self, upload_id: str) -> None:
     else:
         clerk_id: str | None = None
         with sessions.begin() as db:
-            finish_resume(db, claim, result=result)
+            if not finish_resume(db, claim, result=result):
+                return
             from hiristai_database.job_models import OutboxEvent
             from hiristai_database.models import Profile, Upload
 
@@ -164,9 +165,10 @@ def parse_resume_artifact(self, upload_id: str) -> None:
 
                 with sessions.begin() as db:
                     prof = matching_repo.get_profile_by_clerk_id(db, clerk_id)
-                    if prof is not None:
-                        _ensure_context_version(db, prof)
-                        matching_repo.mark_recommendations_stale(db, prof.id)
+                    if prof is None or prof.deleted:
+                        return
+                    _ensure_context_version(db, prof)
+                    matching_repo.mark_recommendations_stale(db, prof.id)
                 from hirest_workers.tasks.matching import refresh_candidate_matching
 
                 refresh_candidate_matching.apply_async(args=(clerk_id, False), queue="matching")
