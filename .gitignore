@@ -6,6 +6,8 @@ node_modules
 .pnp.js
 
 # Local env files
+# Private co-developer handoff containing complete environment secrets
+/env_file.md
 .env
 .env.local
 .env.development.local
