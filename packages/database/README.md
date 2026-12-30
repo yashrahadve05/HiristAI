@@ -23,10 +23,17 @@ GRANT SELECT, INSERT, DELETE ON public.candidate_uploads TO hiristai_runtime;
 GRANT UPDATE (write_token, write_expires_at) ON public.candidate_uploads TO hiristai_runtime;
 GRANT SELECT, INSERT ON public.resume_parses TO hiristai_runtime;
 GRANT SELECT, INSERT ON public.clerk_webhook_receipts TO hiristai_runtime;
+GRANT SELECT, INSERT ON public.candidate_consent_events TO hiristai_runtime;
+GRANT USAGE ON SEQUENCE public.candidate_consent_events_id_seq TO hiristai_runtime;
+GRANT SELECT, INSERT ON public.account_erasure_requests TO hiristai_runtime;
 GRANT SELECT ON public.alembic_version TO hiristai_runtime;
 
 GRANT USAGE ON SCHEMA public TO hiristai_worker;
 GRANT SELECT ON public.candidate_profiles, public.candidate_uploads TO hiristai_worker;
+GRANT SELECT ON public.candidate_consent_events TO hiristai_worker;
+-- Read-only aggregate retention audit, when enabled in the worker.
+GRANT SELECT (requested_at, completed_at, failure_code) ON public.account_erasure_requests TO hiristai_worker;
+GRANT SELECT (processed_at) ON public.clerk_webhook_receipts TO hiristai_worker;
 GRANT UPDATE (resume_id) ON public.candidate_profiles TO hiristai_worker;
 GRANT SELECT, UPDATE ON public.resume_parses TO hiristai_worker;
 ```

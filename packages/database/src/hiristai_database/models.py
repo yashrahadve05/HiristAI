@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     func,
 )
@@ -41,6 +42,36 @@ class Profile(Base):
     deleted: Mapped[bool] = mapped_column(default=False)
 
 
+class CandidateConsentEvent(Base):
+    __tablename__ = "candidate_consent_events"
+    __table_args__ = (
+        CheckConstraint("kind IN ('terms', 'privacy', 'ai')", name="ck_candidate_consent_kind"),
+        Index("ix_candidate_consent_lookup", "profile_id", "kind", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[UUID] = mapped_column(ForeignKey("candidate_profiles.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))
+    version: Mapped[str] = mapped_column(String(120))
+    granted: Mapped[bool]
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AccountErasureRequest(Base):
+    __tablename__ = "account_erasure_requests"
+
+    # Keep the original request key after candidate rows are removed.
+    profile_id: Mapped[UUID] = mapped_column(primary_key=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claim_token: Mapped[UUID | None]
+    claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    failure_code: Mapped[str | None] = mapped_column(String(48))
+    completed_steps: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+
+
 class ClerkWebhookOutcome(StrEnum):
     APPLIED = "applied"
     IGNORED_STALE = "ignored_stale"
@@ -52,6 +83,7 @@ class ClerkWebhookOutcome(StrEnum):
 class ClerkWebhookReceipt(Base):
     __tablename__ = "clerk_webhook_receipts"
     __table_args__ = (
+        Index("ix_clerk_webhook_receipts_processed_at", "processed_at"),
         CheckConstraint(
             "event_type IN ('user.created', 'user.updated', 'user.deleted')",
             name="ck_clerk_receipt_event_type",

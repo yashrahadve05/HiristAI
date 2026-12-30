@@ -4,9 +4,9 @@
 
 | Work | State | Evidence or next decision |
 | --- | --- | --- |
-| Job Search requirements and approval gates | Revised documentation | [Spec](SPEC.md) and [phase plan](IMPLEMENTATION_PLAN.md) |
-| Existing static findings and milestone design | Documented | [Architecture](ARCHITECTURE.md), [source findings](IMPLEMENTATION.md) and [phase plan](IMPLEMENTATION_PLAN.md) |
-| Validation design and agent prompts | Documented | [Acceptance matrix](ACCEPTANCE_CRITERIA.md) and [master prompt](prompts/MASTER_PROMPT.md) |
+| Job Search requirements and approval gates | Revised documentation | [Spec](SPEC.md) and [implementation handoff](IMPLEMENTATION.md) |
+| Existing static findings and milestone design | Documented | [Architecture](ARCHITECTURE.md) and [implementation handoff](IMPLEMENTATION.md) |
+| Validation design and approval packets | Documented | [Acceptance matrix](ACCEPTANCE_CRITERIA.md) and [implementation handoff](IMPLEMENTATION.md) |
 | Phase 00 integration analysis | Complete, read-only | Dependency map and Career Ops comparison returned in chat on 2026-12-08. No deployed configuration or database was inspected. |
 | M1 canonical ingestion and verification | Implemented; targeted checks passed | Both ingestion writers create new jobs as `unverified` with a null verification time; successful probes set the time, and rediscovery preserves the job ID and verification history. Worker discovery and verification import canonical `job_search` exports. See M1 validation below. No historical-row correction. |
 | M2 operator authorization and bounded HTTP | Implemented locally | Core, worker and Gateway smoke checks passed. Full Gateway suite and target egress evidence remain open. See M2 implementation results below. |

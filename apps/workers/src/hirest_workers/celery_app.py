@@ -119,6 +119,16 @@ def create_celery_app(config: WorkerConfig | None = None) -> Celery:
             },
         },
     )
+    if cfg.erasure_retention_audit_enabled:
+        app.conf.beat_schedule["erasure-retention-audit"] = {
+            "task": "hirest_workers.tasks.scheduled.audit_erasure_retention",
+            "schedule": crontab(minute=15),
+        }
+        if cfg.erasure_retention_prune_enabled:
+            app.conf.beat_schedule["erasure-retention-prune"] = {
+                "task": "hirest_workers.tasks.scheduled.prune_erasure_retention",
+                "schedule": 5 * 60,
+            }
     if cfg.company_dispatch_enabled:
         app.conf.beat_schedule["company-source-dispatch"] = {
             "task": "hirest_workers.tasks.jobs.dispatch_due_company_sources",

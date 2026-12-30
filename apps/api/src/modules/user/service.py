@@ -4,7 +4,7 @@ import json
 from datetime import UTC, datetime
 from hashlib import sha256
 
-from hiristai_database.models import ClerkWebhookOutcome, ClerkWebhookReceipt, Profile
+from hiristai_database.models import AccountErasureRequest, ClerkWebhookOutcome, ClerkWebhookReceipt, Profile
 from sqlalchemy.orm import Session, sessionmaker
 
 from .repository import ClerkWebhookRepository
@@ -37,6 +37,8 @@ def synchronize_clerk_user(
             return replay_outcome(receipt, event, fingerprint)
 
         outcome, diagnostic = apply_clerk_event(profile, event, delivery_id)
+        if event.type == "user.deleted" and outcome == ClerkWebhookOutcome.APPLIED:
+            db.add(AccountErasureRequest(profile_id=profile.id))
         recorded = repository.add_receipt(
             ClerkWebhookReceipt(
                 delivery_id=delivery_id,

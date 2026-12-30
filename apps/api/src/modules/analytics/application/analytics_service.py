@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import io
 import logging
+
+from src.modules.user.consent import candidate_ai_grant, may_store_candidate_ai_result
 import statistics
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
@@ -612,7 +614,8 @@ def get_career_insights(
     provider_status = "deterministic_summary"
     cards = deterministic_cards
 
-    if force_refresh and ov.total_tracked_applications > 0:
+    grant = candidate_ai_grant(db, prof.id) if force_refresh and ov.total_tracked_applications > 0 else None
+    if grant is not None:
         try:
             from hirest_ai import AIGateway
 
@@ -629,7 +632,7 @@ def get_career_insights(
                 },
                 response_schema=_AIInsightsOut,
             )
-            if res.parsed.insights:
+            if may_store_candidate_ai_result(db, prof.id, grant) and res.parsed.insights:
                 cards = res.parsed.insights[:5]
                 ai_generated = True
                 model_used = res.model

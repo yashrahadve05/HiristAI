@@ -338,6 +338,35 @@ def get_connection(db: Session, clerk_id: str, connection_id: UUID) -> Integrati
     return _to_view(conn)
 
 
+def remove_erasure_connection(db: Session, profile_id: UUID) -> bool:
+    """Remove one connection for a disabled candidate after confirmed revocation."""
+    profile = db.get(Profile, profile_id, with_for_update=True)
+    if profile is None or not profile.deleted:
+        raise ValueError("Candidate must be disabled before connection cleanup.")
+    conn = db.scalar(
+        select(IntegrationConnection)
+        .where(IntegrationConnection.profile_id == profile_id)
+        .order_by(IntegrationConnection.id)
+        .limit(1)
+        .with_for_update()
+    )
+    if conn is None:
+        return True
+    cred = db.scalar(select(IntegrationCredential).where(IntegrationCredential.connection_id == conn.id))
+    if cred is not None:
+        adapter = _get_adapter(conn.provider)
+        revoke = getattr(adapter, "revoke_token_checked", None)
+        if revoke is None:
+            raise IntegrationAuthError("Provider revocation requires operator confirmation.")
+        token = TokenCipher().decrypt(cred.encrypted_refresh_token or cred.encrypted_access_token)
+        revoke(token=token)
+    db.delete(conn)
+    db.flush()
+    return db.scalar(select(IntegrationConnection.id).where(
+        IntegrationConnection.profile_id == profile_id
+    ).limit(1)) is None
+
+
 def disconnect_connection(
     db: Session, clerk_id: str, connection_id: UUID, *, adapter_override: IntegrationProvider | None = None
 ) -> dict[str, str]:

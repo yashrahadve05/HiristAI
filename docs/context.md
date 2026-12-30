@@ -45,7 +45,7 @@
 | [development-plan.md](development-plan.md) | Module-first build sequence, completion gates, and integration milestones |
 | [prd.md](prd.md) | Private beta product requirements and acceptance criteria |
 | [design-system.md](design-system.md) | Frontend color/typography token architecture (`apps/web/styles/`) |
-| [oss-feasibility-audit-task05.md](oss-feasibility-audit-task05.md) | Job discovery OSS / ATS API decisions (Greenhouse, Lever, Ashby, JobSpy, RapidFuzz, pgvector) |
+| [job-search/ARCHITECTURE.md](job-search/ARCHITECTURE.md) | Job discovery provider decisions, licensing boundaries and source safety |
 
 ---
 

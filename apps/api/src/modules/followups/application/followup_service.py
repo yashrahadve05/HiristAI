@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+
+from src.modules.user.consent import candidate_ai_grant, may_store_candidate_ai_result
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -238,33 +240,38 @@ def generate_draft(
     model_used = "deterministic-grounded"
     cost_usd: float | None = None
 
-    try:
-        from hirest_ai import AIGateway
-        from pydantic import BaseModel
+    grant = candidate_ai_grant(db, prof.id)
+    if grant is not None:
+        try:
+            from hirest_ai import AIGateway
+            from pydantic import BaseModel
 
-        class _DraftOut(BaseModel):
-            subject: str
-            body_text: str
+            class _DraftOut(BaseModel):
+                subject: str
+                body_text: str
 
-        gw = AIGateway.from_env()
-        ai_res = gw.run_prompt(
-            prompt_id="followup_draft",
-            version="v1",
-            variables={
-                "company_name": rec.company_name,
-                "job_title": rec.job_title,
-                "applied_date": facts["applied_date"],
-                "stage": rec.outcome_stage,
-                "note_context": (payload.extra_context or "").strip()[:300] or "None",
-            },
-            response_schema=_DraftOut,
-        )
-        subject = ai_res.parsed.subject[:255]
-        body_text = ai_res.parsed.body_text[:4000]
-        model_used = ai_res.model
-        cost_usd = ai_res.usage.cost_usd
-    except Exception as exc:  # noqa: BLE001 — fall back cleanly to grounded deterministic draft
-        logging.getLogger(__name__).warning("Falling back to deterministic follow-up draft: %s", type(exc).__name__)
+            gw = AIGateway.from_env()
+            ai_res = gw.run_prompt(
+                prompt_id="followup_draft",
+                version="v1",
+                variables={
+                    "company_name": rec.company_name,
+                    "job_title": rec.job_title,
+                    "applied_date": facts["applied_date"],
+                    "stage": rec.outcome_stage,
+                    "note_context": (payload.extra_context or "").strip()[:300] or "None",
+                },
+                response_schema=_DraftOut,
+            )
+            if may_store_candidate_ai_result(db, prof.id, grant):
+                subject = ai_res.parsed.subject[:255]
+                body_text = ai_res.parsed.body_text[:4000]
+                model_used = ai_res.model
+                cost_usd = ai_res.usage.cost_usd
+        except Exception as exc:  # noqa: BLE001 — keep the deterministic draft available
+            logging.getLogger(__name__).warning(
+                "Falling back to deterministic follow-up draft: %s", type(exc).__name__
+            )
 
     draft = FollowupDraft(
         followup_id=f.id,

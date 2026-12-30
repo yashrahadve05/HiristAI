@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+
+from src.modules.user.consent import ConsentCheckedBrowserGateway, candidate_ai_grant
 import os
 import tempfile
 from datetime import UTC, datetime
@@ -611,6 +613,13 @@ def submit_application(
                 p.write_bytes(raw)
                 resume_tmp_path = str(p)
 
+        grant = candidate_ai_grant(db, profile.id)
+        provider = _optional_ai_gateway() if grant is not None else None
+        gateway = (
+            ConsentCheckedBrowserGateway(provider, lambda: candidate_ai_grant(db, profile.id) == grant)
+            if provider is not None and grant is not None
+            else None
+        )
         res = execute_approved_submission(
             destination_url=app.destination_url,
             field_values=dict(ver.field_values_json or {}),
@@ -618,7 +627,7 @@ def submit_application(
             resume_file_path=resume_tmp_path,
             dry_run=payload.dry_run,
             allow_localhost_test=allow_localhost_test,
-            gateway=_optional_ai_gateway(),
+            gateway=gateway,
         )
 
     run.duration_ms = res.duration_ms

@@ -502,6 +502,11 @@ def test_deletion_receipt_and_tombstone_retain_candidate_data(
     }
     assert client.get("/profile", headers=headers(owner)).status_code == 403
 
+    from hiristai_database.models import AccountErasureRequest
+
+    with client.app.state.sessions.begin() as db:
+        assert db.get(AccountErasureRequest, active["id"]) is not None
+
 
 @pytest.mark.parametrize(
     "case,status",

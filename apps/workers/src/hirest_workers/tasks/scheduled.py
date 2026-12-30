@@ -73,6 +73,52 @@ def aggregate_analytics() -> dict:
     return refresh_active_analytics(batch_limit=50)
 
 
+@shared_task(name="hirest_workers.tasks.scheduled.audit_erasure_retention")
+def audit_erasure_retention() -> dict:
+    """Report retention breaches without running purge or erasure."""
+    import logging
+    import os
+    from datetime import UTC, datetime
+
+    from hiristai_database.config import database_url
+    from hiristai_database.engine import application_engine, make_sessions
+    from src.modules.user.erasure import erasure_health
+
+    engine = application_engine(database_url(os.environ))
+    try:
+        with make_sessions(engine).begin() as db:
+            report = erasure_health(db, datetime.now(UTC))
+    finally:
+        engine.dispose()
+    if any(report[key] for key in ("overdue", "failed", "expired_receipts", "expired_completed_requests")):
+        logging.getLogger(__name__).warning("Erasure retention requires review: %s", report)
+    return report
+
+
+@shared_task(name="hirest_workers.tasks.scheduled.prune_erasure_retention")
+def prune_erasure_retention() -> dict:
+    """Prune one batch only after explicit opt-in on the consuming worker."""
+    from hirest_workers.config import WorkerConfig
+
+    cfg = WorkerConfig()
+    if not (cfg.erasure_retention_audit_enabled and cfg.erasure_retention_prune_enabled):
+        return {"status": "disabled"}
+
+    import os
+    from datetime import UTC, datetime
+
+    from hiristai_database.config import database_url
+    from hiristai_database.engine import application_engine, make_sessions
+    from src.modules.user.erasure import prune_expired_erasure_metadata
+
+    engine = application_engine(database_url(os.environ))
+    try:
+        with make_sessions(engine).begin() as db:
+            return prune_expired_erasure_metadata(db, datetime.now(UTC))
+    finally:
+        engine.dispose()
+
+
 @shared_task(name="hirest_workers.tasks.scheduled.run_maintenance")
 def run_maintenance() -> dict:
     """Periodic stalled-task reconciliation & artifact cleanup (5-15 min cadence)."""

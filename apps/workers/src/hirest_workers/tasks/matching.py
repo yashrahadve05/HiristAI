@@ -32,6 +32,7 @@ def _ensure_candidate_embedding(db, clerk_id: str) -> None:
     from hiristai_database.matching_models import CandidateEmbedding
     from src.modules.matching import repository as repo
     from src.modules.matching.service import _ensure_context_version
+    from src.modules.user.consent import candidate_ai_grant, may_store_candidate_ai_result
 
     profile = repo.get_profile_by_clerk_id(db, clerk_id)
     if profile is None or profile.deleted:
@@ -39,6 +40,9 @@ def _ensure_candidate_embedding(db, clerk_id: str) -> None:
     ctx = _ensure_context_version(db, profile)
     existing = db.get(CandidateEmbedding, profile.id)
     if existing is not None and existing.content_hash == ctx.content_hash:
+        return
+    grant = candidate_ai_grant(db, profile.id)
+    if grant is None:
         return
     try:
         gateway = AIGateway.from_env("packages/ai/.env")
@@ -49,6 +53,8 @@ def _ensure_candidate_embedding(db, clerk_id: str) -> None:
             f"Skills & experience: {', '.join(ev_titles)}."
         )
         res = gateway.embed([text])
+        if not may_store_candidate_ai_result(db, profile.id, grant):
+            return
         vec = res.vectors[0]
         if existing is None:
             db.add(
@@ -82,6 +88,7 @@ def refresh_candidate_matching(clerk_id: str, use_ai: bool = False) -> dict:
     try:
         with sessions.begin() as db:
             _ensure_candidate_embedding(db, clerk_id)
+        with sessions.begin() as db:
             run = run_matching_for_user(db, clerk_id, use_ai=use_ai)
             return run.model_dump(mode="json")
     finally:

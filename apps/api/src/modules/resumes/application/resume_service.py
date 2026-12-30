@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+
 import os
 from datetime import UTC, datetime
 from typing import Any
@@ -59,6 +60,8 @@ from src.modules.resumes.schemas import (
     SuggestionView,
     TailoringRunView,
 )
+
+from src.modules.user.consent import candidate_ai_grant, may_store_candidate_ai_result
 
 logger = logging.getLogger(__name__)
 
@@ -472,7 +475,8 @@ def run_tailoring(
     db.flush()
 
     raw_suggestions: list[dict[str, Any]] = []
-    if use_ai:
+    grant = candidate_ai_grant(db, profile.id) if use_ai else None
+    if grant is not None:
         try:
             from hirest_ai import AIGateway, ModelTier, wrap_untrusted_text
 
@@ -498,9 +502,10 @@ def run_tailoring(
                 response_schema=_AITailorOutput,
                 tier=ModelTier.STANDARD,
             )
-            run.model_used = res.model_used
-            run.cost_usd = res.usage.estimated_cost_usd
-            raw_suggestions = [item.model_dump() for item in res.data.suggestions]
+            if may_store_candidate_ai_result(db, profile.id, grant):
+                run.model_used = res.model_used
+                run.cost_usd = res.usage.estimated_cost_usd
+                raw_suggestions = [item.model_dump() for item in res.data.suggestions]
         except (ImportError, OSError, RuntimeError, ValueError, TypeError) as exc:
             logger.warning("AI tailoring fallback for run %s: %s", run.id, type(exc).__name__)
 
@@ -728,6 +733,16 @@ def read_artifact_bytes(artifact: DocumentArtifact) -> bytes:
     raise HTTPException(404, "Artifact bytes not found.")
 
 
+def _lock_active_export_owner(db: Session, profile_id: UUID) -> None:
+    owner = db.scalar(
+        select(Profile.id)
+        .where(Profile.id == profile_id, Profile.deleted.is_(False))
+        .with_for_update()
+    )
+    if owner is None:
+        raise HTTPException(403, "This account has been deleted.")
+
+
 def export_resume(
     db: Session, clerk_id: str, resume_id: UUID, req: ExportRequest
 ) -> DocumentArtifactView:
@@ -743,6 +758,7 @@ def export_resume(
         raise HTTPException(404, "Resume version not found.")
 
     raw_bytes = render_resume_bytes(ver.content_json, req.format)
+    _lock_active_export_owner(db, profile.id)
     art_id = uuid4()
     object_key = _store_artifact_bytes(
         profile_id=profile.id, artifact_id=art_id, fmt=req.format, data=raw_bytes
@@ -790,7 +806,8 @@ def create_cover_letter(
 
     body = ""
     refs: list[str] = []
-    if payload.use_ai and job is not None:
+    grant = candidate_ai_grant(db, profile.id) if payload.use_ai and job is not None else None
+    if grant is not None and job is not None:
         try:
             from hirest_ai import AIGateway, ModelTier, wrap_untrusted_text
 
@@ -812,8 +829,9 @@ def create_cover_letter(
                 response_schema=_AICoverLetterOutput,
                 tier=ModelTier.STANDARD,
             )
-            body = res.data.body_text
-            refs = [r for r in res.data.evidence_refs if r in valid_refs]
+            if may_store_candidate_ai_result(db, profile.id, grant):
+                body = res.data.body_text
+                refs = [r for r in res.data.evidence_refs if r in valid_refs]
         except (ImportError, OSError, RuntimeError, ValueError, TypeError) as exc:
             logger.warning("Cover letter AI fallback: %s", type(exc).__name__)
 
@@ -933,6 +951,7 @@ def export_cover_letter_pdf(db: Session, clerk_id: str, cl_id: UUID) -> Document
     if ver is None:
         raise HTTPException(404, "Cover letter version not found.")
     raw_bytes = render_cover_letter_pdf(cl.title, ver.body_text)
+    _lock_active_export_owner(db, profile.id)
     art_id = uuid4()
     key = _store_artifact_bytes(profile_id=profile.id, artifact_id=art_id, fmt="pdf", data=raw_bytes)
     art = DocumentArtifact(

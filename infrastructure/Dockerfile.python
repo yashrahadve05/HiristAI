@@ -22,6 +22,14 @@ RUN uv pip install --system --no-cache --torch-backend=cpu \
     -e /workspace/packages/integrations \
     -e /workspace/apps/api \
     -e /workspace/apps/workers \
-    pytest moto pip-audit ruff python-docx
+    docling==2.158.0 pytest moto pip-audit ruff python-docx
+
+# Use the same local PDF models at build time and on the resume worker.
+ENV DOCLING_ARTIFACTS_PATH=/opt/docling-models
+RUN docling-tools models download layout tableformer tableformerv2 --output-dir "$DOCLING_ARTIFACTS_PATH" \
+    && chmod -R a+rX "$DOCLING_ARTIFACTS_PATH"
+
+RUN --network=none python -B -m pytest -q -p no:cacheprovider \
+    apps/workers/tests/test_workers_setup.py::test_docling_extracts_pdf_and_docx
 
 RUN python -c "from hirest_workers.jobspy_health import validate_jobspy_package; validate_jobspy_package()"

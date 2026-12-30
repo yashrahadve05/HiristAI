@@ -50,6 +50,12 @@ through Redis. The worker reads the original from storage and saves the Docling
 result for the upload. Keep the existing upload cleanup command scheduled to
 remove old files and their parse records.
 
+The shared Python image pins Docling and provisions its PDF model assets at
+`/opt/docling-models`. The image build runs a PDF and DOCX parse test with
+network access disabled. For a worker outside that image, provision the models
+for its installed Docling version and set `DOCLING_ARTIFACTS_PATH` to the
+directory readable by the worker process.
+
 Workers that consume `maintenance` or `resume` validate their database
 settings before consuming tasks. The `resume` consumer also checks the bucket
 settings. Run the queue check from `apps/workers`
@@ -65,3 +71,17 @@ least two minutes and are still pending. It exits with 0 when there are none,
 from the same host scheduler used for database maintenance and capture the exit
 status and JSON output. Once Beat and the worker recover, they process pending
 uploads automatically.
+
+## Erasure retention audit
+
+`ERASURE_RETENTION_AUDIT_ENABLED` defaults to false. When enabled, Beat sends
+an hourly maintenance task at minute 15. It reports only aggregate counts of
+pending, overdue, failed, and retention-expired records. It does not prune
+metadata or run account cleanup.
+
+The separate bounded metadata prune requires both
+`ERASURE_RETENTION_AUDIT_ENABLED` and `ERASURE_RETENTION_PRUNE_ENABLED` in Beat
+and the consuming worker. Both settings remain off for this Phase 1 pass.
+Keep pruning off until the independent restore ledger, target retention and
+grant boundaries have passed the approved rollout checks. No account cleanup
+task is registered.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import time
 
 from docling.datamodel.base_models import DocumentStream, InputFormat
@@ -21,7 +22,10 @@ class DoclingParser(DocumentParser):
     """Concrete DocumentParser backed by docling-project/docling."""
 
     def __init__(self, *, enable_ocr: bool = False) -> None:
-        pdf_options = PdfPipelineOptions(do_ocr=enable_ocr)
+        pdf_options = PdfPipelineOptions(
+            do_ocr=enable_ocr,
+            artifacts_path=os.environ.get("DOCLING_ARTIFACTS_PATH") or None,
+        )
         self._converter = DocumentConverter(
             format_options={
                 InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options),

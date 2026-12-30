@@ -6,7 +6,7 @@ from urllib.parse import unquote
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from hiristai_database.models import Profile, ResumeParse, Upload
+from hiristai_database.models import CandidateConsentEvent, Profile, ResumeParse, Upload
 from hiristai_database.repositories import (
     lock_profile,
     profile_for_read,
@@ -18,8 +18,9 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from .auth import User, claims
+from .consent import POLICY_ENV, latest_choice, policy_version
 from .resumes import LIMIT, resume_storage, validate_resume
-from .schemas import ClerkUserEvent, Preferences
+from .schemas import ClerkUserEvent, ConsentChoice, Preferences
 from .service import WebhookDeliveryConflict, synchronize_clerk_user
 
 router = APIRouter()
@@ -69,6 +70,41 @@ def save_preferences(request: Request, preferences: Preferences, user: User):
         require_active(profile)
         profile.preferences = preferences.model_dump()
         return view(db, profile)
+
+
+@router.get("/profile/consent")
+def read_consent(request: Request, user: User):
+    with request.app.state.sessions.begin() as db:
+        profile = db.scalar(profile_for_read(user.user_id))
+        if profile is not None:
+            require_active(profile)
+        policies = {}
+        for kind in POLICY_ENV:
+            version = policy_version(kind)
+            event = latest_choice(db, profile.id, kind) if profile is not None else None
+            current = event if event is not None and event.version == version else None
+            policies[kind] = {
+                "version": version,
+                "granted": current.granted if current is not None else None,
+                "recorded_at": current.recorded_at if current is not None else None,
+            }
+        return {"policies": policies}
+
+
+@router.put("/profile/consent")
+def update_consent(request: Request, choice: ConsentChoice, user: User):
+    with request.app.state.sessions.begin() as db:
+        profile = lock_profile(db, user.user_id)
+        require_active(profile)
+        current_version = policy_version(choice.kind)
+        if current_version is None or choice.version != current_version:
+            raise HTTPException(409, "The policy version changed. Reload before recording your choice.")
+        previous = latest_choice(db, profile.id, choice.kind)
+        if previous is None or previous.version != choice.version or previous.granted != choice.granted:
+            previous = CandidateConsentEvent(profile_id=profile.id, **choice.model_dump())
+            db.add(previous)
+            db.flush()
+        return {**choice.model_dump(), "recorded_at": previous.recorded_at}
 
 
 @router.post("/profile/resume")

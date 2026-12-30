@@ -27,6 +27,12 @@ Development Compose subscribes to discovery and verification. Validate packaged 
 
 ## Ownership and listing state
 
+## Provider and licensing decisions
+
+Use the official Greenhouse, Lever and Ashby public feeds through bounded `httpx` adapters. Use `RapidFuzz` for deterministic normalization and deduplication, and keep `pgvector` optional in PostgreSQL so SQLite tests remain lightweight. JobSpy is an isolated adapter with explicit source authorization, rate and budget limits. Firecrawl and Apify remain disabled by default because they require separate licensing, credentials or paid-service review. Go/Meilisearch and TypeScript/NestJS reference projects are pattern references only and are not runtime dependencies.
+
+The ingestion pipeline remains `fetch -> normalize -> deduplicate -> upsert -> enrich -> serve`, with source provenance and verification evidence preserved at every stage. A provider's presence in code does not authorize activation.
+
 The checked-in [Beat schedule](../../apps/workers/src/hirest_workers/celery_app.py) dispatches existing discovery every 20 minutes and verification every six hours. Capture actual environment settings before cutover. Preserve existing provider cadence. Newly onboarded, eligible company career sources have staggered initial due times and a rolling 24-hour interval. PostgreSQL owns fenced leases shared by manual, legacy and scheduled runs. Celery and Redis deliver work. Recheck the fence before committing and recover expired claims after worker loss or failed publication. On rollback a new source without a prior owner stays paused.
 
 Track consecutive absences per job-source mapping with a configurable threshold, default three. Increment once per distinct, committed, successful, complete authoritative crawl that omits the posting. Failed, partial, blocked, stale or suspiciously empty runs leave the count unchanged and cannot close listings. Reset the count on validated presence. At threshold deactivate that mapping. Close the canonical job only when no authoritative mapping remains active. Reactivate the mapping and reopen the original job ID on return.

@@ -35,6 +35,15 @@ class ClerkUserEvent(BaseModel):
 Text = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
 ]
+
+
+class ConsentChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["terms", "privacy", "ai"]
+    version: Text
+    granted: bool
+
+
 Experience = Literal[
     "Fresher / first job",
     "Under 1 year",

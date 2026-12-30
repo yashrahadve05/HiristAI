@@ -1,10 +1,10 @@
 # Job Search implementation handoff
 
-Use this guide with the [feature specification](SPEC.md) and [repository instructions](../../AGENTS.md). Use the [phase plan](IMPLEMENTATION_PLAN.md) to map numbered packets to M1–M7. Phase 01 spans two separate approvals. The first code change proposed below is deliberately small enough to verify through both the API and the worker.
+Use this guide with the [feature specification](SPEC.md) and [repository instructions](../../AGENTS.md). The numbered packets below map to M1–M7. Phase 01 spans two separate approvals. The first code change proposed below is deliberately small enough to verify through both the API and the worker.
 
 ## Master prompt
 
-Use the [master execution prompt](prompts/MASTER_PROMPT.md) with the numbered packet named in the approval.
+Use the numbered packet named in each approval with the feature specification and repository instructions.
 
 ## Evidence for the first change
 
@@ -19,6 +19,8 @@ Use the [master execution prompt](prompts/MASTER_PROMPT.md) with the numbered pa
 The local reference separates career-page location (`discovery/findCareersPage.js`), ATS/XHR/DOM detection (`discovery/detectCategory.js`) and collection (`dailyRunner.js`). Use this separation when designing source configuration. HiristAI already owns provider registration, PostgreSQL persistence and Celery scheduling.
 
 ## Milestone prompts
+
+The approved sequence is analysis, M1 stabilization, M2 database and security boundaries, M3 company and career-page onboarding, M4 worker scheduling and ownership, M5 extraction and listing lifecycle, M6 canary validation, and M7 legacy cleanup. Each milestone needs its own file-level impact plan and explicit approval. Optional AI extraction stays disabled until deterministic extraction and lifecycle checks pass.
 
 ### M1. Canonical ingestion and truthful verification
 

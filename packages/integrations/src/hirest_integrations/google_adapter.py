@@ -158,10 +158,21 @@ class GoogleGmailAdapter:
         if not token:
             return
         try:
-            with httpx.Client(timeout=10.0) as client:
-                client.post("https://oauth2.googleapis.com/revoke", params={"token": token})
-        except httpx.HTTPError:
+            self.revoke_token_checked(token=token)
+        except IntegrationAuthError:
             return
+
+    def revoke_token_checked(self, *, token: str) -> None:
+        """Require provider confirmation for workflows which track revocation."""
+        if not token:
+            raise IntegrationAuthError("Google revocation requires a token.")
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                response = client.post("https://oauth2.googleapis.com/revoke", data={"token": token})
+        except httpx.HTTPError:
+            raise IntegrationAuthError("Google revocation could not be confirmed.") from None
+        if response.status_code != 200:
+            raise IntegrationAuthError("Google revocation could not be confirmed.")
 
     def sync_messages(
         self,

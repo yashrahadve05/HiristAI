@@ -70,6 +70,35 @@ Both upload paths accept up to 5,242,880 bytes. The API validates the format, wr
 
 Run `uv run --locked python -m src.modules.user.cleanup` hourly from `apps/api` with the API's configuration. It deletes non-current uploads created over one hour ago. Unfinished writes also get a one-hour grace period after their five-minute claim expires. Failed deletions retain their rows for the next run while the cleaner continues with other eligible uploads. The command reports removal and failure counts and exits nonzero on failure.
 
+## Candidate consent API
+
+Use the existing authenticated `users` Gateway service. `GET /profile/consent`
+returns a policy entry for `terms`, `privacy`, and `ai`. Each entry has the
+current `version`, the current user's `granted` choice, and `recorded_at`.
+An unconfigured policy or a policy without a current choice returns null fields
+where applicable.
+
+`PUT /profile/consent` accepts `kind`, `version`, and `granted`. The authenticated
+user supplies no account or profile ID. Repeat requests with the same choice
+return the existing event. A stale version returns 409 so the UI can load the
+current policy again. Keep the API and worker AI version the same. AI processing
+checks the latest choice against the configured version. Do not configure a
+version until the UI can present the corresponding immutable policy text.
+
+Verified Clerk deletions continue to disable account access and now create a
+pending account erasure request in the same transaction as the webhook receipt.
+The request records the need for cleanup. It does not indicate completion or
+start destructive work.
+
+Candidate AI consumers tie each request to the consent event that authorized it.
+They recheck that event before accepting a provider result. A withdrawal
+followed by a fresh grant cannot reauthorize the earlier result.
+
+Run `python -m src.modules.user.erasure` from `apps/api` after applying the
+erasure progress migration in an approved test database. The command reports
+only aggregate counts for queued, overdue, failed, and retention-expired
+records. It does not schedule or execute cleanup.
+
 ## Live acceptance
 
 Apply migration `0022` and the receipt-table grants on the intended development database. Check Core and Gateway readiness. In Clerk Dashboard, select the existing application and its development instance, then configure the Gateway HTTPS URL ending in `/webhooks/clerk` for `user.created`, `user.updated`, and `user.deleted`. Store the endpoint signing secret only in Gateway. A development tunnel should forward to Gateway port 4000.

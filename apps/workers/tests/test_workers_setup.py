@@ -72,6 +72,33 @@ def test_beat_schedule_and_reliability_defaults() -> None:
     assert "maintenance-stalled-tasks" in celery_app.conf.beat_schedule
 
 
+def test_erasure_retention_schedule_is_opt_in_and_audit_only() -> None:
+    default_app = create_celery_app(WorkerConfig(ERASURE_RETENTION_AUDIT_ENABLED=False))
+    audit_app = create_celery_app(WorkerConfig(ERASURE_RETENTION_AUDIT_ENABLED=True))
+    assert "erasure-retention-audit" not in default_app.conf.beat_schedule
+    entry = audit_app.conf.beat_schedule["erasure-retention-audit"]
+    assert entry["task"].endswith(".audit_erasure_retention")
+    assert audit_app.amqp.router.route({}, entry["task"])["queue"].name == "maintenance"
+    assert not any("prune" in item["task"] for item in audit_app.conf.beat_schedule.values())
+
+
+def test_erasure_retention_prune_requires_both_flags(monkeypatch) -> None:
+    from hirest_workers.tasks.scheduled import prune_erasure_retention
+
+    blocked = create_celery_app(WorkerConfig(
+        ERASURE_RETENTION_AUDIT_ENABLED=False, ERASURE_RETENTION_PRUNE_ENABLED=True,
+    ))
+    assert "erasure-retention-prune" not in blocked.conf.beat_schedule
+    opted_in = create_celery_app(WorkerConfig(
+        ERASURE_RETENTION_AUDIT_ENABLED=True, ERASURE_RETENTION_PRUNE_ENABLED=True,
+    ))
+    task = opted_in.conf.beat_schedule["erasure-retention-prune"]["task"]
+    assert opted_in.amqp.router.route({}, task)["queue"].name == "maintenance"
+    monkeypatch.setenv("ERASURE_RETENTION_AUDIT_ENABLED", "true")
+    monkeypatch.setenv("ERASURE_RETENTION_PRUNE_ENABLED", "false")
+    assert prune_erasure_retention.run() == {"status": "disabled"}
+
+
 def test_company_dispatch_defaults_off_and_preserves_existing_schedules() -> None:
     disabled = create_celery_app(WorkerConfig(JOB_SEARCH_COMPANY_DISPATCH_ENABLED=False))
     enabled = create_celery_app(WorkerConfig(JOB_SEARCH_COMPANY_DISPATCH_ENABLED=True))

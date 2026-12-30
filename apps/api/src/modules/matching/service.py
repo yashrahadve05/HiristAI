@@ -28,6 +28,7 @@ from src.modules.jobs.normalizer import (
     extract_skills_deterministic,
 )
 from src.modules.matching import repository as repo
+from src.modules.user.consent import candidate_ai_grant, may_store_candidate_ai_result
 from src.modules.matching.domain.eligibility import evaluate_eligibility
 from src.modules.matching.domain.scoring import (
     SCORING_POLICY_VERSION,
@@ -315,7 +316,8 @@ def run_matching_for_user(
     shortlisted = sorted(jobs, key=lambda j: rrf_scores.get(str(j.id), 0.0), reverse=True)[:50]
 
     evaluations_to_persist: list[tuple[Job, MatchEvaluation]] = []
-    ai_used = False
+    ai_grant = candidate_ai_grant(db, profile.id) if use_ai else None
+    pending_ai: list[tuple[MatchEvaluation, str, list[str]]] = []
 
     for idx, job in enumerate(shortlisted):
         cached = repo.get_cached_evaluation(
@@ -349,21 +351,7 @@ def run_matching_for_user(
         if elig.status == "ineligible":
             overall = round(min(overall, 0.35), 4)
 
-        ai_summary = None
-        eval_mode = "deterministic"
         evidence_refs = sorted(valid_refs)
-        if use_ai and idx < top_ai_limit and elig.status != "ineligible":
-            ai_out = evaluate_match_with_ai(
-                candidate_context=ctx.context_payload,
-                job=job,
-                valid_evidence_refs=valid_refs,
-            )
-            if ai_out is not None:
-                ai_summary = ai_out.assessment_summary
-                evidence_refs = ai_out.evidence_refs or evidence_refs
-                eval_mode = "hybrid_ai"
-                ai_used = True
-
         ev = MatchEvaluation(
             profile_id=profile.id,
             context_version_id=ctx.id,
@@ -383,13 +371,30 @@ def run_matching_for_user(
             matched_requirements=det.matched_requirements,
             skill_gaps=det.skill_gaps,
             unknown_requirements=det.unknown_requirements,
-            ai_summary=ai_summary,
             evidence_refs=evidence_refs,
-            evaluation_mode=eval_mode,
+            evaluation_mode="deterministic",
         )
+        if (
+            ai_grant is not None
+            and idx < top_ai_limit
+            and elig.status != "ineligible"
+            and candidate_ai_grant(db, profile.id) == ai_grant
+        ):
+            ai_out = evaluate_match_with_ai(
+                candidate_context=ctx.context_payload, job=job, valid_evidence_refs=valid_refs
+            )
+            if ai_out is not None:
+                pending_ai.append((ev, ai_out.assessment_summary, ai_out.evidence_refs))
         db.add(ev)
         db.flush()
         evaluations_to_persist.append((job, ev))
+
+    ai_used = bool(pending_ai) and ai_grant is not None and may_store_candidate_ai_result(db, profile.id, ai_grant)
+    if ai_used:
+        for evaluation, summary, refs in pending_ai:
+            evaluation.ai_summary = summary
+            evaluation.evidence_refs = refs or evaluation.evidence_refs
+            evaluation.evaluation_mode = "hybrid_ai"
 
     written = 0
     for job, ev in evaluations_to_persist:
@@ -540,13 +545,16 @@ def get_match_detail(
             candidate_projects=cand_projects,
             prefs=prefs,
         )
+        ai_grant = candidate_ai_grant(db, profile.id) if force_ai else None
         ai_out = (
             evaluate_match_with_ai(
                 candidate_context=ctx.context_payload, job=job, valid_evidence_refs=valid_refs
             )
-            if force_ai
+            if ai_grant is not None
             else None
         )
+        if ai_out is not None and ai_grant is not None and not may_store_candidate_ai_result(db, profile.id, ai_grant):
+            ai_out = None
         if ev is None:
             ev = MatchEvaluation(
                 profile_id=profile.id,
